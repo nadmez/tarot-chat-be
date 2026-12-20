@@ -19,6 +19,7 @@ import { takeChatAllowance } from "./rate-limit.js";
 const template = readFileSync(join(import.meta.dirname, "tarot.txt"), "utf-8");
 
 const model_temperature = 0.5;
+const MAX_OUTPUT_TOKENS = 1200;
 
 const CARD_COUNT = 3;
 
@@ -114,8 +115,16 @@ export async function sendMessage(prompt, conversationId) {
     instructions,
     temperature: model_temperature,
     previous_response_id: getLastConversationId(conversationId),
+    max_output_tokens: MAX_OUTPUT_TOKENS,
     text: { format: buildReadingFormat(cards.length) },
   });
+
+  if (
+    response.status === "incomplete" &&
+    response.incomplete_details?.reason === "max_output_tokens"
+  ) {
+    throw new Error("incomplete reading");
+  }
 
   // Throws (-> 500) when the output is not a valid reading
   const reading = buildReadingSchema(cards.length).parse(

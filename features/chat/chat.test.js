@@ -131,6 +131,7 @@ describe('POST /api/chat', () => {
             input: 'Will I travel?',
             temperature: 0.5,
             previous_response_id: undefined,
+            max_output_tokens: 1200,
          })
       );
    });
@@ -217,6 +218,39 @@ describe('POST /api/chat', () => {
       const res = await postChat({ prompt: 'Hi', conversationId: randomUUID() });
 
       expect(res.status).toBe(500);
+   });
+
+   it('answers 500 when the model stops at the output token cap', async () => {
+      create.mockResolvedValue({
+         ...openaiReply('resp_cut'),
+         status: 'incomplete',
+         incomplete_details: { reason: 'max_output_tokens' },
+      });
+
+      const res = await postChat(
+         { prompt: 'Hi', conversationId: randomUUID() },
+         'tr'
+      );
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ error: 'Yanıt oluşturulamadı' });
+   });
+
+   it('does not continue a conversation from an incomplete reading', async () => {
+      const conversationId = randomUUID();
+      create
+         .mockResolvedValueOnce({
+            ...openaiReply('resp_cut'),
+            status: 'incomplete',
+            incomplete_details: { reason: 'max_output_tokens' },
+         })
+         .mockResolvedValueOnce(openaiReply('resp_after'));
+
+      const failed = await postChat({ prompt: 'One', conversationId });
+      expect(failed.status).toBe(500);
+      await postChat({ prompt: 'Two', conversationId });
+
+      expect(create.mock.calls[1][0].previous_response_id).toBeUndefined();
    });
 
    it('answers 500 when the model returns a different number of readings than cards', async () => {
