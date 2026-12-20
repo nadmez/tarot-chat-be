@@ -3,10 +3,11 @@
 const DAILY_LIMIT = 100;
 const MONTHLY_BUDGET = 1;
 const RESERVE_INPUT_TOKENS = 8000;
-const RESERVE_OUTPUT_TOKENS = 1200;
-const INPUT_PRICE = 0.15 / 1_000_000;
-const CACHED_INPUT_PRICE = 0.075 / 1_000_000;
-const OUTPUT_PRICE = 0.6 / 1_000_000;
+const RESERVE_OUTPUT_TOKENS = 4000;
+const INPUT_PRICE = 0.1 / 1_000_000;
+const CACHED_INPUT_PRICE = 0.01 / 1_000_000;
+const CACHE_WRITE_PRICE = 0.125 / 1_000_000;
+const OUTPUT_PRICE = 0.5 / 1_000_000;
 const RESERVE_COST =
    RESERVE_INPUT_TOKENS * INPUT_PRICE + RESERVE_OUTPUT_TOKENS * OUTPUT_PRICE;
 
@@ -44,16 +45,18 @@ function rollWindows(now) {
  * @typedef {object} TokenUsage
  * @property {number} input_tokens
  * @property {number} output_tokens
- * @property {{ cached_tokens?: number }} [input_tokens_details]
+ * @property {{ cached_tokens?: number, cache_write_tokens?: number }} [input_tokens_details]
  */
 
 /** @param {TokenUsage} usage */
 function costFromUsage(usage) {
    const cached = usage.input_tokens_details?.cached_tokens ?? 0;
-   const uncached = Math.max(usage.input_tokens - cached, 0);
+   const cacheWrite = usage.input_tokens_details?.cache_write_tokens ?? 0;
+   const uncached = Math.max(usage.input_tokens - cached - cacheWrite, 0);
    return (
       uncached * INPUT_PRICE +
       cached * CACHED_INPUT_PRICE +
+      cacheWrite * CACHE_WRITE_PRICE +
       usage.output_tokens * OUTPUT_PRICE
    );
 }

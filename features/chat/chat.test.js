@@ -46,7 +46,7 @@ afterEach(() => {
 describe('POST /api/chat global budget', () => {
    const valid = () => ({ prompt: 'Hi', conversationId: randomUUID() });
    const reserveCost =
-      8000 * (0.15 / 1_000_000) + 1200 * (0.6 / 1_000_000);
+      8000 * (0.1 / 1_000_000) + 4000 * (0.5 / 1_000_000);
 
    it('returns 503 without calling OpenAI when the daily budget is exhausted', async () => {
       const now = Date.now();
@@ -71,7 +71,7 @@ describe('POST /api/chat global budget', () => {
       create.mockResolvedValue(openaiReply());
       const reservation = reserveChatBudget();
       settleChatBudget(reservation, {
-         input_tokens: 8_000_000,
+         input_tokens: 12_000_000,
          output_tokens: 0,
          input_tokens_details: { cached_tokens: 0 },
       });
@@ -93,7 +93,7 @@ describe('POST /api/chat global budget', () => {
    it('returns 503 when estimated monthly spend has reached $1', async () => {
       const reservation = reserveChatBudget();
       settleChatBudget(reservation, {
-         input_tokens: 8_000_000,
+         input_tokens: 12_000_000,
          output_tokens: 0,
          input_tokens_details: { cached_tokens: 0 },
       });
@@ -195,11 +195,12 @@ describe('POST /api/chat', () => {
       expect(res.body.cards).toHaveLength(3);
       expect(create).toHaveBeenCalledWith(
          expect.objectContaining({
-            model: 'gpt-4o-mini',
+            model: 'gpt-6-luna',
             input: 'Will I travel?',
             temperature: 0.5,
             previous_response_id: undefined,
-            max_output_tokens: 1200,
+            max_output_tokens: 4000,
+            reasoning: { effort: 'none' },
          })
       );
    });

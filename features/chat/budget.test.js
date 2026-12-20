@@ -8,7 +8,7 @@ import {
    settleChatBudget,
 } from './budget.js';
 
-const RESERVE_COST = 8000 * (0.15 / 1_000_000) + 1200 * (0.6 / 1_000_000);
+const RESERVE_COST = 8000 * (0.1 / 1_000_000) + 4000 * (0.5 / 1_000_000);
 
 afterEach(() => {
    resetChatBudget();
@@ -47,7 +47,7 @@ describe('chat budget', () => {
       const now = Date.parse('2026-12-20T10:00:00.000Z');
       const reservation = reserveChatBudget(now);
       settleChatBudget(reservation, {
-         input_tokens: Math.ceil((1 - RESERVE_COST) / (0.15 / 1_000_000)),
+         input_tokens: 12_000_000,
          output_tokens: 0,
          input_tokens_details: { cached_tokens: 0 },
       });
@@ -59,7 +59,7 @@ describe('chat budget', () => {
       const now = Date.parse('2026-12-20T10:00:00.000Z');
       const filled = reserveChatBudget(now);
       settleChatBudget(filled, {
-         input_tokens: Math.floor((1 - RESERVE_COST) / (0.15 / 1_000_000)),
+         input_tokens: Math.floor((1 - RESERVE_COST) / (0.1 / 1_000_000)),
          output_tokens: 0,
          input_tokens_details: { cached_tokens: 0 },
       });
@@ -75,12 +75,13 @@ describe('chat budget', () => {
       settleChatBudget(reservation, {
          input_tokens: 1000,
          output_tokens: 100,
-         input_tokens_details: { cached_tokens: 200 },
+         input_tokens_details: { cached_tokens: 200, cache_write_tokens: 100 },
       });
       const expected =
-         800 * (0.15 / 1_000_000) +
-         200 * (0.075 / 1_000_000) +
-         100 * (0.6 / 1_000_000);
+         700 * (0.1 / 1_000_000) +
+         200 * (0.01 / 1_000_000) +
+         100 * (0.125 / 1_000_000) +
+         100 * (0.5 / 1_000_000);
       expect(estimatedSpend()).toBeCloseTo(expected);
    });
 

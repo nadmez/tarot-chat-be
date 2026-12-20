@@ -24,7 +24,7 @@ import {
 const template = readFileSync(join(import.meta.dirname, "tarot.txt"), "utf-8");
 
 const model_temperature = 0.5;
-const MAX_OUTPUT_TOKENS = 1200;
+const MAX_OUTPUT_TOKENS = 4000;
 
 const CARD_COUNT = 3;
 
@@ -115,14 +115,15 @@ export async function sendMessage(prompt, conversationId, reservation) {
     .replaceAll("{{cardCount}}", String(cards.length))
     .replace("{{today}}", new Date().toDateString());
 
-  /** @type {{ input_tokens: number, output_tokens: number, input_tokens_details?: { cached_tokens?: number } } | undefined} */
+  /** @type {{ input_tokens: number, output_tokens: number, input_tokens_details?: { cached_tokens?: number, cache_write_tokens?: number } } | undefined} */
   let usage;
   try {
     const response = await getOpenAI().responses.create({
-      model: "gpt-4o-mini",
+      model: "gpt-6-luna",
       input: prompt,
       instructions,
       temperature: model_temperature,
+      reasoning: { effort: "none" },
       previous_response_id: getLastConversationId(conversationId),
       max_output_tokens: MAX_OUTPUT_TOKENS,
       text: { format: buildReadingFormat(cards.length) },
