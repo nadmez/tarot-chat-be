@@ -9,6 +9,7 @@ vi.mock('@lib/openai', () => ({
 }));
 
 import { createApp } from '../../app.js';
+import { resetChatLimits } from './rate-limit.js';
 
 const app = createApp();
 
@@ -32,7 +33,74 @@ const postChat = (body, lang = 'en') =>
    request(app).post('/api/chat').set('Accept-Language', lang).send(body);
 
 afterEach(() => {
+   resetChatLimits();
    vi.useRealTimers();
+});
+
+describe('POST /api/chat rate limits', () => {
+   const valid = () => ({ prompt: 'Hi', conversationId: randomUUID() });
+
+   it('rejects the fourth valid message in a minute without calling OpenAI', async () => {
+      create.mockResolvedValue(openaiReply());
+
+      for (let i = 0; i < 3; i += 1) {
+         const res = await postChat(valid());
+         expect(res.status).toBe(200);
+      }
+
+      const blocked = await postChat(valid(), 'tr');
+      expect(blocked.status).toBe(429);
+      expect(blocked.body).toEqual({
+         error: 'Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.',
+      });
+      expect(create).toHaveBeenCalledTimes(3);
+   });
+
+   it('does not count an invalid request against the allowance', async () => {
+      create.mockResolvedValue(openaiReply());
+
+      for (let i = 0; i < 4; i += 1) {
+         const invalid = await postChat({ prompt: '', conversationId: randomUUID() });
+         expect(invalid.status).toBe(400);
+      }
+
+      const res = await postChat(valid());
+      expect(res.status).toBe(200);
+      expect(create).toHaveBeenCalledTimes(1);
+   });
+
+   it('counts a valid request even when OpenAI fails', async () => {
+      create.mockRejectedValue(new Error('boom'));
+
+      for (let i = 0; i < 3; i += 1) {
+         const failed = await postChat(valid());
+         expect(failed.status).toBe(500);
+      }
+
+      const blocked = await postChat(valid());
+      expect(blocked.status).toBe(429);
+      expect(blocked.body).toEqual({
+         error: 'Too many requests. Please try again later.',
+      });
+      expect(create).toHaveBeenCalledTimes(3);
+   });
+
+   it('ignores a forged forwarded address and uses the connection address', async () => {
+      create.mockResolvedValue(openaiReply());
+
+      for (let i = 0; i < 3; i += 1) {
+         const res = await postChat(valid());
+         expect(res.status).toBe(200);
+      }
+
+      const blocked = await request(app)
+         .post('/api/chat')
+         .set('Accept-Language', 'en')
+         .set('X-Forwarded-For', '198.51.100.20')
+         .send(valid());
+      expect(blocked.status).toBe(429);
+      expect(create).toHaveBeenCalledTimes(3);
+   });
 });
 
 describe('POST /api/chat', () => {

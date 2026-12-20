@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getOpenAI } from "@lib/openai";
 import { getRandomCards } from "@features/cards";
 import { getLastConversationId, setLastConversationId } from "./history.js";
+import { takeChatAllowance } from "./rate-limit.js";
 
 /** @import { TarotCard } from '@features/cards' */
 
@@ -140,6 +141,12 @@ export default function register(router) {
         return res.status(400).json(z.treeifyError(parsed.error));
       }
       const { prompt, conversationId } = parsed.data;
+      const clientKey = req.socket.remoteAddress ?? "unknown";
+      if (!takeChatAllowance(clientKey)) {
+        return res
+          .status(429)
+          .json({ error: translate("server.errors.rateLimited") });
+      }
       res.json(await sendMessage(prompt, conversationId));
     } catch {
       res
