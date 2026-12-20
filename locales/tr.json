@@ -7,7 +7,8 @@
          "emptyPrompt": "İstem boş olamaz",
          "promptTooLong": "İstem çok uzun (maksimum 1000 karakter)",
          "failedResponse": "Yanıt oluşturulamadı",
-         "rateLimited": "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin."
+         "rateLimited": "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.",
+         "chatUnavailable": "Sohbet şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin."
       },
       "validation": {
          "promptRequired": "İstem gereklidir",

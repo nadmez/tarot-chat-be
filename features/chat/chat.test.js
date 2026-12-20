@@ -10,6 +10,11 @@ vi.mock('@lib/openai', () => ({
 
 import { createApp } from '../../app.js';
 import { resetChatLimits } from './rate-limit.js';
+import {
+   reserveChatBudget,
+   resetChatBudget,
+   settleChatBudget,
+} from './budget.js';
 
 const app = createApp();
 
@@ -34,7 +39,70 @@ const postChat = (body, lang = 'en') =>
 
 afterEach(() => {
    resetChatLimits();
+   resetChatBudget();
    vi.useRealTimers();
+});
+
+describe('POST /api/chat global budget', () => {
+   const valid = () => ({ prompt: 'Hi', conversationId: randomUUID() });
+   const reserveCost =
+      8000 * (0.15 / 1_000_000) + 1200 * (0.6 / 1_000_000);
+
+   it('returns 503 without calling OpenAI when the daily budget is exhausted', async () => {
+      const now = Date.now();
+      for (let i = 0; i < 100; i += 1) {
+         const reservation = reserveChatBudget(now);
+         settleChatBudget(reservation, {
+            input_tokens: 0,
+            output_tokens: 0,
+            input_tokens_details: { cached_tokens: 0 },
+         });
+      }
+
+      const blocked = await postChat(valid(), 'tr');
+      expect(blocked.status).toBe(503);
+      expect(blocked.body).toEqual({
+         error: 'Sohbet şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+      });
+      expect(create).not.toHaveBeenCalled();
+   });
+
+   it('does not consume the personal allowance when the global budget blocks a request', async () => {
+      create.mockResolvedValue(openaiReply());
+      const reservation = reserveChatBudget();
+      settleChatBudget(reservation, {
+         input_tokens: 8_000_000,
+         output_tokens: 0,
+         input_tokens_details: { cached_tokens: 0 },
+      });
+
+      const blocked = await postChat(valid());
+      expect(blocked.status).toBe(503);
+      expect(blocked.body).toEqual({
+         error: 'Chat is unavailable right now. Please try again later.',
+      });
+
+      resetChatBudget();
+      for (let i = 0; i < 3; i += 1) {
+         const res = await postChat(valid());
+         expect(res.status).toBe(200);
+      }
+      expect(create).toHaveBeenCalledTimes(3);
+   });
+
+   it('returns 503 when estimated monthly spend has reached $1', async () => {
+      const reservation = reserveChatBudget();
+      settleChatBudget(reservation, {
+         input_tokens: 8_000_000,
+         output_tokens: 0,
+         input_tokens_details: { cached_tokens: 0 },
+      });
+
+      const blocked = await postChat(valid());
+      expect(blocked.status).toBe(503);
+      expect(create).not.toHaveBeenCalled();
+      expect(reserveCost).toBeGreaterThan(0);
+   });
 });
 
 describe('POST /api/chat rate limits', () => {

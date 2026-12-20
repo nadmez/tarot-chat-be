@@ -6,6 +6,11 @@ import { getOpenAI } from "@lib/openai";
 import { getRandomCards } from "@features/cards";
 import { getLastConversationId, setLastConversationId } from "./history.js";
 import { takeChatAllowance } from "./rate-limit.js";
+import {
+  releaseChatBudget,
+  reserveChatBudget,
+  settleChatBudget,
+} from "./budget.js";
 
 /** @import { TarotCard } from '@features/cards' */
 
@@ -97,9 +102,10 @@ function buildChatSchema(translate) {
 /**
  * @param {string} prompt
  * @param {string} conversationId
+ * @param {number} reservation
  * @returns {Promise<ChatResponse>}
  */
-export async function sendMessage(prompt, conversationId) {
+export async function sendMessage(prompt, conversationId, reservation) {
   // Draw the cards and list them as numbered slots for the prompt
   const cards = getRandomCards(CARD_COUNT);
   const cardInfo = formatCardInfo(cards);
@@ -109,35 +115,42 @@ export async function sendMessage(prompt, conversationId) {
     .replaceAll("{{cardCount}}", String(cards.length))
     .replace("{{today}}", new Date().toDateString());
 
-  const response = await getOpenAI().responses.create({
-    model: "gpt-4o-mini",
-    input: prompt,
-    instructions,
-    temperature: model_temperature,
-    previous_response_id: getLastConversationId(conversationId),
-    max_output_tokens: MAX_OUTPUT_TOKENS,
-    text: { format: buildReadingFormat(cards.length) },
-  });
+  /** @type {{ input_tokens: number, output_tokens: number, input_tokens_details?: { cached_tokens?: number } } | undefined} */
+  let usage;
+  try {
+    const response = await getOpenAI().responses.create({
+      model: "gpt-4o-mini",
+      input: prompt,
+      instructions,
+      temperature: model_temperature,
+      previous_response_id: getLastConversationId(conversationId),
+      max_output_tokens: MAX_OUTPUT_TOKENS,
+      text: { format: buildReadingFormat(cards.length) },
+    });
+    usage = response.usage;
 
-  if (
-    response.status === "incomplete" &&
-    response.incomplete_details?.reason === "max_output_tokens"
-  ) {
-    throw new Error("incomplete reading");
+    if (
+      response.status === "incomplete" &&
+      response.incomplete_details?.reason === "max_output_tokens"
+    ) {
+      throw new Error("incomplete reading");
+    }
+
+    // Throws (-> 500) when the output is not a valid reading
+    const reading = buildReadingSchema(cards.length).parse(
+      JSON.parse(response.output_text)
+    );
+
+    setLastConversationId(conversationId, response.id);
+
+    return {
+      message: formatReading(reading, cards),
+      id: response.id,
+      cards,
+    };
+  } finally {
+    settleChatBudget(reservation, usage);
   }
-
-  // Throws (-> 500) when the output is not a valid reading
-  const reading = buildReadingSchema(cards.length).parse(
-    JSON.parse(response.output_text)
-  );
-
-  setLastConversationId(conversationId, response.id);
-
-  return {
-    message: formatReading(reading, cards),
-    id: response.id,
-    cards,
-  };
 }
 
 /** @param {import('express').Router} router */
@@ -150,13 +163,20 @@ export default function register(router) {
         return res.status(400).json(z.treeifyError(parsed.error));
       }
       const { prompt, conversationId } = parsed.data;
+      const reservation = reserveChatBudget();
+      if (reservation === null) {
+        return res
+          .status(503)
+          .json({ error: translate("server.errors.chatUnavailable") });
+      }
       const clientKey = req.socket.remoteAddress ?? "unknown";
       if (!takeChatAllowance(clientKey)) {
+        releaseChatBudget(reservation);
         return res
           .status(429)
           .json({ error: translate("server.errors.rateLimited") });
       }
-      res.json(await sendMessage(prompt, conversationId));
+      res.json(await sendMessage(prompt, conversationId, reservation));
     } catch {
       res
         .status(500)

@@ -7,7 +7,8 @@
          "emptyPrompt": "Prompt cannot be empty",
          "promptTooLong": "Prompt is too long (max 1000 characters)",
          "failedResponse": "Failed to generate a response",
-         "rateLimited": "Too many requests. Please try again later."
+         "rateLimited": "Too many requests. Please try again later.",
+         "chatUnavailable": "Chat is unavailable right now. Please try again later."
       },
       "validation": {
          "promptRequired": "Prompt is required",
